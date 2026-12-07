@@ -1,0 +1,84 @@
+# syntax=docker/dockerfile:1.7
+# =============================================================================
+# SphericalDiff - MGLTools side-car image (receptor PDB -> PDBQT preparation)
+# =============================================================================
+# analysis/docking_py27.py runs under Python 2.7 and shells out to
+# `python2 prepare_receptor4.py`, which conflicts with the Python 3.10 main
+# environment. The README previously asked users to create a second conda env
+# by hand (`mamba create -n mgltools -c bioconda mgltools`); this image
+# replaces that step and lets a workflow manager give the receptor-prep rule
+# its own container.
+#
+# Build:
+#   docker build -f docker/Dockerfile.mgltools -t sphericaldiff-mgltools:dev .
+# (run from the repository root: the build context is the repo, not docker/)
+# Use:
+#   docker run --rm -v "$PWD:/work" -w /work sphericaldiff-mgltools:dev \
+#       python2 analysis/docking_py27.py <pdb_dir> <pdbqt_outdir> bindingmoad
+# =============================================================================
+
+FROM ubuntu:22.04
+
+LABEL org.opencontainers.image.title="SphericalDiff MGLTools" \
+      org.opencontainers.image.description="MGLTools / Python 2.7 receptor preparation side-car for SphericalDiff" \
+      org.opencontainers.image.source="https://github.com/KhacMinhlab/SphericalDiff" \
+      org.opencontainers.image.licenses="CC-BY-NC-SA-4.0"
+
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    CONDA_DIR=/opt/miniforge3 \
+    CONDA_ENV=mgltools
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        libgl1 \
+        libglu1-mesa \
+        libxext6 \
+        libxrender1 \
+        libsm6 \
+        wget \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+ARG MINIFORGE_URL=https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
+RUN wget -q -O /tmp/miniforge.sh "${MINIFORGE_URL}" \
+    && bash /tmp/miniforge.sh -b -p "${CONDA_DIR}" \
+    && rm -f /tmp/miniforge.sh \
+    && "${CONDA_DIR}/bin/conda" clean -afy
+
+# mgltools is python2-only and lives on bioconda; conda-forge no longer ships
+# python 2.7, so the bioconda build supplies its own interpreter.
+ARG MGLTOOLS_VERSION=1.5.7
+RUN "${CONDA_DIR}/bin/conda" create -y -n "${CONDA_ENV}" \
+        -c bioconda -c conda-forge \
+        "mgltools=${MGLTOOLS_VERSION}" \
+    && "${CONDA_DIR}/bin/conda" clean -afy
+
+ENV ENV_PREFIX=${CONDA_DIR}/envs/mgltools
+ENV PATH=${CONDA_DIR}/envs/mgltools/bin:${CONDA_DIR}/bin:${PATH}
+
+# docking_py27.py derives the script path from os.path.dirname(sys.executable),
+# so python2 and prepare_receptor4.py must sit in the SAME bin directory.
+RUN if [ ! -e "${ENV_PREFIX}/bin/python2" ]; then \
+        ln -s "$(ls ${ENV_PREFIX}/bin/python2.7)" "${ENV_PREFIX}/bin/python2"; \
+    fi \
+    && if [ ! -e "${ENV_PREFIX}/bin/prepare_receptor4.py" ]; then \
+        script="$(find "${ENV_PREFIX}" -name prepare_receptor4.py -print -quit)"; \
+        test -n "${script}"; \
+        ln -s "${script}" "${ENV_PREFIX}/bin/prepare_receptor4.py"; \
+    fi
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONNOUSERSITE=1 \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8
+
+# Build-time verification
+RUN python2 --version \
+    && test -e "${ENV_PREFIX}/bin/prepare_receptor4.py" \
+    && python2 "${ENV_PREFIX}/bin/prepare_receptor4.py" 2>&1 | head -5 || true
+
+COPY analysis/ /opt/sphericaldiff/analysis/
+WORKDIR /opt/sphericaldiff
+
+CMD ["bash"]

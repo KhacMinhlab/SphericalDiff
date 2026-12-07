@@ -1,0 +1,32 @@
+# Keep the build context small and the image free of large / machine-specific
+# files. NOTE: docker/requirements.txt must stay available to the build.
+.git
+.gitignore
+.github
+.pytest_cache
+**/__pycache__
+**/*.py[cod]
+
+# Datasets, checkpoints and run artefacts belong on a bind mount, not in the image
+data/
+outputs/
+logs/
+results/
+*.ckpt
+*.pt
+*.pth
+*.sif
+*.lmdb
+*.npz
+
+# Figures / videos used only by the README
+image/
+
+# Container recipes themselves (docker/requirements.txt must NOT be ignored:
+# the Dockerfile copies it). .dockerignore has to stay at the context root -
+# Docker only reads it there, it cannot be moved into docker/.
+docker/Dockerfile
+docker/Dockerfile.mgltools
+docker/spherical_diff.def
+docker/build.sh
+.dockerignore
