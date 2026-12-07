@@ -72,18 +72,18 @@ def write_xyz_file(coords, atom_types, filename):
 
 
 def write_sdf_file(sdf_path, molecules):
-    # NOTE Changed to be compatitble with more versions of rdkit
-    #with Chem.SDWriter(str(sdf_path)) as w:
-    #    for mol in molecules:
-    #        w.write(mol)
-
+    # Close explicitly so the last molecule is always flushed, even if an
+    # exception is raised part-way through. try/finally rather than `with`,
+    # so this works on every RDKit version.
     w = Chem.SDWriter(str(sdf_path))
     w.SetKekulize(False)
-    for m in molecules:
-        if m is not None:
-            w.write(m)
+    try:
+        for m in molecules:
+            if m is not None:
+                w.write(m)
+    finally:
+        w.close()
 
-    # print(f'Wrote SDF file to {sdf_path}')
 
 def set_seed(seed: int):
     random.seed(seed)
