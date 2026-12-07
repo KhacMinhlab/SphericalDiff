@@ -73,10 +73,15 @@ ENV PYTHONUNBUFFERED=1 \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8
 
-# Build-time verification
+# Build-time verification. These must hold, or the image is useless at run
+# time, so let the build fail here rather than at the prep_receptor rule.
 RUN python2 --version \
     && test -e "${ENV_PREFIX}/bin/prepare_receptor4.py" \
-    && python2 "${ENV_PREFIX}/bin/prepare_receptor4.py" 2>&1 | head -5 || true
+    && python2 -c "import sys; assert sys.version_info[0] == 2"
+
+# prepare_receptor4.py exits non-zero when called without arguments, which is
+# the expected behaviour; only the usage text matters here.
+RUN python2 "${ENV_PREFIX}/bin/prepare_receptor4.py" 2>&1 | head -5 || true
 
 COPY analysis/ /opt/sphericaldiff/analysis/
 WORKDIR /opt/sphericaldiff
