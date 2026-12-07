@@ -1,0 +1,82 @@
+# =============================================================================
+# SphericalDiff inference workflow - default configuration
+# =============================================================================
+# Every key below maps onto a flag of generate_ligands.py / analysis/docking.py.
+# Override any of them without editing this file:
+#     snakemake --config sampling.resamplings=20 sampling.n_samples=200
+# Per-target overrides go in targets.tsv (one column per key).
+# =============================================================================
+
+# --- what to run on ---------------------------------------------------------
+# Single target: pass these on the command line instead of using targets.tsv
+#     snakemake --config pdb=examples/demo/protein.pdb ref_ligand=examples/demo/ligand.sdf
+# Multi target: list them in this table (ignored when `pdb` is given above)
+targets_tsv: targets.tsv
+
+# The bundled demo target lives in examples/demo/ - see its README.
+checkpoint: checkpoints/sphericaldiff.ckpt
+outdir: results
+
+# --- sampling (generate_ligands.py) -----------------------------------------
+sampling:
+  n_samples:          100    # valid molecules to collect
+  batch_size:         60
+  num_sampling_steps: 40     # Karras denoising steps
+  resamplings:        10     # repaint r
+  jump_length:        1
+  n_nodes_min:        0
+  n_nodes_bias:       0
+  repulsion_scale:    0.0
+  repulsion_cutoff:   1.2
+  seed:               42
+  sanitize:           true
+  relax:              true
+  largest_frag:       true
+
+# --- optional fragment growing / Phase-2 refinement -------------------------
+inpainting:
+  refine_fragments:    false
+  min_heavy_atoms:     15
+  inpaint_resamplings: 5
+  p2_max_rounds:       3
+  add_n_nodes:         null   # null = sample the size from p(N_lig | N_pocket)
+
+# --- Karras noise-schedule overrides ----------------------------------------
+# null = keep the value stored in the checkpoint. Only touch these for ablations.
+karras:
+  sigma_min_pos:  null
+  sigma_max_pos:  null
+  sigma_min_feat: null
+  sigma_max_feat: null
+  rho:            null
+  tau_start:      null
+  tau_end:        null
+
+# --- docking ----------------------------------------------------------------
+docking:
+  enabled: true
+
+  # Two different meanings of "dataset", do not confuse them:
+  #
+  # receptor_prep -> analysis/docking_py27.py: chooses the prepare_receptor4.py
+  #   options. 'bindingmoad' adds "-A checkhydrogens -e", which is the safer
+  #   choice for an arbitrary user-supplied PDB; 'crossdocked' is plain.
+  receptor_prep: bindingmoad
+
+  # name_scheme -> analysis/docking.py: how a ligand SDF is matched to a
+  #   receptor PDBQT. 'crossdocked' means <receptor>.pdbqt, which is what this
+  #   workflow stages (one receptor per target). Leave as is.
+  name_scheme: crossdocked
+
+  write_dict: false     # also dump qvina2_scores.pt (needs torch)
+
+# --- metrics ----------------------------------------------------------------
+metrics:
+  enabled: true
+
+# --- containers -------------------------------------------------------------
+# Used when Snakemake runs with --use-apptainer / --sdm apptainer.
+# Without that flag the rules run in the active conda environment instead.
+containers:
+  main:     "docker://ghcr.io/khacminhlab/sphericaldiff:v1.0.0"
+  mgltools: "docker://ghcr.io/khacminhlab/sphericaldiff-mgltools:v1.0.0"

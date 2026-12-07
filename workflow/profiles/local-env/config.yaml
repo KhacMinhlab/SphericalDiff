@@ -1,0 +1,27 @@
+# Snakemake profile: single machine, rules run in the ACTIVE conda environment
+# (no Apptainer / Docker).
+#
+#   conda activate SphericalDiff
+#   snakemake --profile workflow/profiles/local-env --config checkpoint=...
+#
+# Same as the `local` profile minus software-deployment-method, so every rule's
+# `container:` directive is ignored and the shell commands use whatever
+# `python` comes first on $PATH.
+#
+# The GPU rules need a Linux machine with an NVIDIA driver.
+#
+# Two things this mode does not provide, which the container mode does:
+#   * qvina2.1 on $PATH - install it into the environment (see README) or the
+#     `dock` rule fails
+#   * Python 2.7 / MGLTools for `prep_receptor` - create the `mgltools` conda
+#     environment as the README describes, or run with docking disabled:
+#         --config docking='{"enabled": false}'
+
+cores: 8
+resources:
+  - gpu=1                     # how many GPUs exist; serialises the GPU rules
+
+printshellcmds: True
+rerun-incomplete: True
+keep-going: False
+latency-wait: 15

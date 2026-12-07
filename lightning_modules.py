@@ -120,18 +120,14 @@ class LigandPocketEDM(pl.LightningModule):
         self.data_transform = None
         self.max_num_nodes = len(node_histogram) - 1
         if virtual_nodes:
-            # symbol = 'virtual'
-            symbol = 'Ne'  # visualize as Neon atoms
-            self.lig_type_encoder[symbol] = len(self.lig_type_encoder)
-            self.virtual_atom = self.lig_type_encoder[symbol]
-            self.lig_type_decoder.append(symbol)
-            self.data_transform = utils.AppendVirtualNodes(
-                self.max_num_nodes, self.lig_type_encoder, symbol)
-
-            # Update dataset_info dictionary. This is necessary for using the
-            # visualization functions.
-            self.dataset_info['atom_encoder'] = self.lig_type_encoder
-            self.dataset_info['atom_decoder'] = self.lig_type_decoder
+            # The AppendVirtualNodes transform was removed from utils.py, so
+            # this code path can no longer be constructed. Fail here with a
+            # clear message instead of an AttributeError deep inside setup.
+            raise NotImplementedError(
+                "virtual_nodes=True is no longer supported: the "
+                "AppendVirtualNodes transform was removed from utils.py. "
+                "Use virtual_nodes=False (the default)."
+            )
 
         self.atom_nf = len(self.lig_type_decoder)
         self.aa_nf = len(self.pocket_type_decoder)

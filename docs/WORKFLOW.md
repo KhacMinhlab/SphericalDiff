@@ -1,0 +1,343 @@
+# Automated workflow (Snakemake)
+
+The whole inference pipeline — pocket-conditioned generation, molecular
+metrics, QuickVina 2 docking, report — runs as a single command, in containers,
+on one machine or on a cluster.
+
+```bash
+snakemake --profile workflow/profiles/local \
+    --config pdb=examples/demo/protein.pdb \
+             ref_ligand=examples/demo/ligand.sdf \
+             target=demo \
+             checkpoint=checkpoints/model.ckpt
+```
+
+A prepared demo target ships with the repository in
+[`examples/demo/`](../examples/demo/README.md) (receptor + reference
+ligand), so the command above runs as written once you have a
+checkpoint.
+
+Training is deliberately **not** part of the workflow: it is a multi-day job
+with its own checkpointing and logging, and wrapping it adds risk without
+adding convenience. Use `train.py` directly.
+
+---
+
+## 1. What it runs
+
+```
+            PDB + (ref_ligand | pocket_ids) + checkpoint
+                              │
+                        ┌─────▼─────┐
+                        │ generate  │  generate_ligands.py        [GPU]
+                        └─────┬─────┘  -> sdf/<target>_gen.sdf
+                   ┌──────────┴───────────┐
+             ┌─────▼─────┐          ┌─────▼──────────┐
+             │  metrics  │          │ stage_receptor │
+             └─────┬─────┘          └─────┬──────────┘
+            eval_ligands.py          ┌────▼─────────┐
+            -> metrics.csv           │ prep_receptor│  MGLTools / py2.7
+                   │                 └────┬─────────┘  -> pdbqt/
+                   │                 ┌────▼─────┐
+                   │                 │   dock   │  analysis/docking.py
+                   │                 └────┬─────┘  -> qvina/qvina2_scores.csv
+                   └──────────┬───────────┘
+                        ┌─────▼─────┐
+                        │  report   │  -> report.html + report.csv
+                        └─────┬─────┘
+                        ┌─────▼─────┐
+                        │  summary  │  -> summary.csv (all targets)
+                        └───────────┘
+```
+
+`metrics` and the docking branch are independent, so they run in parallel.
+`prep_receptor` runs in the Python 2.7 container, everything else in the main
+container — the workflow switches images for you, which is what removes the
+`conda activate mgltools` dance from the manual procedure.
+
+Output tree per target:
+
+```
+results/
+├── demo/
+│   ├── sdf/demo_gen.sdf          generated molecules
+│   ├── metrics.csv               QED, SA, LogP, Lipinski, diversity
+│   ├── receptor/demo.pdb         staged receptor
+│   ├── pdbqt/demo.pdbqt          prepared receptor
+│   ├── qvina/qvina2_scores.csv   docking scores (+ per-pose SDFs)
+│   ├── report.html               summary table + top 10 by Vina
+│   ├── report.csv                flat per-molecule table
+│   └── logs/                     one log and benchmark per rule
+└── summary.csv                   every target, one table
+```
+
+---
+
+## 2. Install
+
+The project environment is Python 3.11, which is also what Snakemake 8+
+requires, so a single environment serves both:
+
+```bash
+conda env create -f environment.yml
+conda activate SphericalDiff
+pip install snakemake
+
+# only for the SLURM profile
+pip install snakemake-executor-plugin-slurm
+```
+
+> **Check the version you got.** On Python 3.10 pip does not fail — it silently
+> falls back to Snakemake **7.32.4**, the last release supporting 3.10. This
+> workflow declares `min_version("8.0")` and the profiles use Snakemake 8+ keys
+> (`executor`, `software-deployment-method`), so v7 produces confusing errors.
+> Verify with `snakemake --version` (expect 8.x or 9.x).
+
+### Two ways to run, both supported
+
+**A — in containers** (nothing to install besides Snakemake and Apptainer).
+Each rule runs inside its declared image, so the Python 2.7 receptor-prep step
+needs no separate environment:
+
+```bash
+snakemake --profile workflow/profiles/local --config checkpoint=...
+```
+
+Images are pulled on first use and cached in `.containers/`. This is the path
+for Docker/Apptainer users and the one to document for new users.
+
+**B — in the conda environment** (no Apptainer needed). Use the
+`local-env` profile, which is the `local` profile without the container
+setting:
+
+```bash
+conda activate SphericalDiff
+snakemake --profile workflow/profiles/local-env --config checkpoint=...
+```
+
+Rules then call whatever `python` is first on `$PATH`, i.e. the activated
+environment. Two caveats in this mode:
+
+* `qvina2.1` must be on `$PATH` (the container has it; a bare conda env does
+  not — see the QuickVina 2 step in the main README).
+* the `prep_receptor` rule still needs Python 2.7 / MGLTools. Either create the
+  `mgltools` conda environment as the README describes, or keep that one rule
+  in its container, or run with `docking: {enabled: false}`.
+
+If you prefer to keep Snakemake out of the model environment entirely — for
+instance to upgrade it independently — install it with pipx; it then sits on
+`$PATH` regardless of which environment is active:
+
+```bash
+pipx install snakemake
+conda activate SphericalDiff
+snakemake --profile workflow/profiles/local ...
+```
+
+---
+
+## 3. Running
+
+### One target, from the command line
+
+```bash
+snakemake --profile workflow/profiles/local \
+    --config pdb=examples/demo/protein.pdb \
+             ref_ligand=examples/demo/ligand.sdf \
+             target=demo \
+             checkpoint=checkpoints/model.ckpt
+```
+
+By reference ligand, or by explicit residues — exactly one of:
+
+```bash
+--config pdb=examples/demo/protein.pdb ref_ligand=examples/demo/ligand.sdf
+--config pdb=examples/demo/protein.pdb 'pocket_ids=A:280 A:281 A:313'
+```
+
+The target name defaults to the PDB file stem; override with `target=NAME`.
+
+### Several targets, from `targets.tsv`
+
+```tsv
+target	pdb	ref_ligand	pocket_ids	n_samples	resamplings
+demo	examples/demo/protein.pdb	examples/demo/ligand.sdf		10	10
+KRAS	targets/KRAS.pdb	targets/MRTX849.sdf		200	20
+CDK2	targets/CDK2.pdb		A:10 A:31 A:33	100	20
+```
+
+```bash
+snakemake --profile workflow/profiles/local      # runs every row
+snakemake --profile workflow/profiles/local results/demo/report.html   # one row
+```
+
+Required columns: `target`, `pdb`, and exactly one of `ref_ligand` /
+`pocket_ids`. Any other column named after a sampling, inpainting or Karras
+option overrides `config.yaml` for that target only; an empty cell means
+"use the default". `fix_atoms` is supported as a column too.
+
+> **Target names must not contain `_`.** `analysis/docking.py` derives the
+> receptor file name from the part of the SDF stem before the first
+> underscore, so `my_target` would look for the wrong receptor. The workflow
+> rejects such names up front rather than producing wrong scores. Use `-`.
+
+### Before committing to a long run
+
+```bash
+snakemake -n          # dry run: the plan, and why each job would run
+snakemake -n -p       # also print the exact shell commands
+snakemake --dag | dot -Tpng > dag.png
+```
+
+---
+
+## 4. Parameters
+
+Four levels, each overriding the previous one.
+
+**1. `config.yaml`** — defaults for every run. Every key maps 1:1 onto a flag
+of `generate_ligands.py`; the workflow never renames or invents one.
+
+```yaml
+sampling:
+  n_samples:          100
+  num_sampling_steps: 40
+  resamplings:        10      # repaint r
+  seed:               42
+  sanitize:           true
+  relax:              true
+```
+
+**2. Command line** — no file edited:
+
+```bash
+snakemake --config sampling.resamplings=20 sampling.num_sampling_steps=80
+```
+
+**3. Per target** — a column in `targets.tsv` (see above).
+
+**4. Stage switches** — turn parts off:
+
+```yaml
+metrics: {enabled: true}
+docking: {enabled: false}     # skip QuickVina entirely
+```
+
+`null` in the `karras:` section means "keep the value stored in the
+checkpoint"; those flags are then not passed at all. Phase-2 options
+(`min_heavy_atoms`, `inpaint_resamplings`, `p2_max_rounds`) are only passed
+when `refine_fragments: true`, so a plain run's command line stays clean.
+
+### Changing one parameter does not re-run everything
+
+Snakemake reruns only what depends on what changed. Change `resamplings` and
+`generate` reruns, taking `metrics`, `dock` and `report` with it;
+`prep_receptor` depends only on the PDB and is kept. Check with `snakemake -n`
+before running.
+
+---
+
+## 5. Cluster execution
+
+### Local profile (`workflow/profiles/local`)
+
+```yaml
+cores: 8
+resources: [gpu=1]            # serialises the GPU rules
+software-deployment-method: apptainer
+apptainer-args: "--nv --bind $PWD"
+```
+
+`gpu=1` means "this machine has one GPU", so Snakemake will not start two
+generation jobs at once. Set it to the number of GPUs you have.
+
+### Non-container profile (`workflow/profiles/local-env`)
+
+The `local` profile without `software-deployment-method`, so rules run in the
+active conda environment. See the caveats in section 2, mode B.
+
+### SLURM profile (`workflow/profiles/slurm`)
+
+SLURM sites differ, so this profile ships with placeholders rather than working
+values. Everything site-specific sits in one block:
+
+```yaml
+default-resources:
+  slurm_partition: "gpu"      # <- your GPU partition (sinfo)
+  slurm_account: null         # <- your account (sacctmgr show account where user=$USER)
+set-resources:
+  generate:
+    slurm_extra: "'--gres=gpu:1'"   # <- some sites use --gpus-per-node instead
+```
+
+Expect to edit those two or three lines. A wrong value fails instantly at
+submission (`sbatch: error: invalid partition`) rather than hours into a job.
+The rule definitions are shared with the local profile, so if a local run works,
+only these site settings remain.
+
+Per-rule requests already declared in the rules:
+
+| Rule | threads | mem | runtime | GPU |
+|---|---|---|---|---|
+| generate | 4 | 32 GB | 720 min | 1 |
+| dock | 8 | 16 GB | 480 min | – |
+| metrics | 2 | 8 GB | 60 min | – |
+| prep_receptor | 1 | 4 GB | 30 min | – |
+| report / summary | 1 | 2 GB | 15 min | – |
+
+Override without editing the rules:
+
+```bash
+snakemake --set-resources generate:mem_mb=64000 generate:runtime=1440
+```
+
+---
+
+## 6. Reproducibility
+
+* `config.yaml` plus `targets.tsv` fully describe a run — archive them with the
+  results.
+* `--config` overrides are recorded in Snakemake's log under `.snakemake/log/`.
+* `seed` is passed through to `generate_ligands.py`.
+* Container images are pinned by tag (use a `@sha256:` digest for a paper).
+* `snakemake --report report.zip` bundles runtimes, the DAG and provenance.
+
+---
+
+## 7. Troubleshooting
+
+| Symptom | Cause |
+|---|---|
+`apptainer ... has to be available` | Apptainer not installed; use `--profile workflow/profiles/local-env` to run in the active conda environment instead |
+`MissingInputException` on the checkpoint | `checkpoint:` in `config.yaml` points nowhere |
+`target name ... contains '_'` | rename the target, using `-` |
+docking produces no scores | check `results/<t>/logs/dock.log`; `qvina2.1` and `obabel` must be on PATH (both are in the main image) |
+`prep_receptor` fails | check the log; a PDB with unusual residues may need `receptor_prep: crossdocked` (no `-e`) |
+report says "Not joined" | `eval_ligands.py` and `docking.py` saw different molecule counts (RDKit dropped some); the summary still reports both sources |
+everything reruns unexpectedly | run `snakemake -n` to see which input Snakemake thinks changed |
+
+---
+
+## 8. Layout and tests
+
+```
+Snakefile                          entry point
+config.yaml                        defaults
+targets.tsv                        multi-target table
+workflow/
+├── rules/{common,generate,metrics,docking,report}.smk
+├── scripts/
+│   ├── params.py                  config -> CLI flags
+│   ├── build_report.py            metrics + docking -> HTML/CSV
+│   ├── merge_summary.py           per-target CSVs -> summary.csv
+│   └── test_params.py             unit tests for the two above
+└── profiles/{local,local-env,slurm}/config.yaml
+```
+
+The logic that is easy to get wrong — flag rendering, per-target overrides,
+joining metrics with docking scores — lives in plain Python modules with no
+Snakemake import, and is unit-tested:
+
+```bash
+python -m pytest workflow/scripts/test_params.py -q     # 26 tests
+```

@@ -1,0 +1,22 @@
+# Multi-target input table. Tab-separated. Lines starting with # are ignored.
+#
+# Required : target, pdb, and exactly one of (ref_ligand | pocket_ids)
+# Optional : fix_atoms, plus any sampling/inpainting/karras key as a column to
+#            override config.yaml for that target only (empty cell = default)
+#
+# NOTE: `target` must not contain '_' - analysis/docking.py derives the
+#       receptor file name from the part before the first underscore.
+#
+# The row below is the bundled demo (see examples/demo/README.md). Replace it
+# with your own targets; add one row per target.
+#
+target	pdb	ref_ligand	pocket_ids	n_samples	resamplings
+demo	examples/demo/protein.pdb	examples/demo/ligand.sdf		10	10
+#
+# More examples of the two pocket-definition modes:
+#
+# by reference ligand (pocket from a distance cutoff around it):
+# EGFR	targets/EGFR.pdb	targets/erlotinib.sdf		100	10
+#
+# by explicit residues (leave ref_ligand empty; space-separated <chain>:<resi>):
+# CDK2	targets/CDK2.pdb		A:10 A:31 A:33 A:64 A:80 A:86	100	20

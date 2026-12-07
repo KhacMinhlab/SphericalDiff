@@ -1,0 +1,22 @@
+# Snakemake profile: single machine with a GPU.
+#   snakemake --profile workflow/profiles/local
+#
+# The GPU rules need a Linux machine with an NVIDIA driver and Apptainer.
+
+cores: 8                      # CPU cores Snakemake may use in total
+resources:
+  - gpu=1                     # how many GPUs exist; serialises the GPU rules
+
+# Run every rule inside its declared container. Drop this line to run in the
+# active conda environment instead (useful if Apptainer is unavailable).
+software-deployment-method: apptainer
+
+# Pulled SIF images are cached here instead of .snakemake/singularity, so they
+# survive a `rm -rf .snakemake` and can be shared between projects.
+apptainer-prefix: .containers
+apptainer-args: "--nv --bind $PWD"
+
+printshellcmds: True
+rerun-incomplete: True
+keep-going: False
+latency-wait: 15

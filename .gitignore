@@ -4,3 +4,23 @@
 
 data/
 outputs/
+
+# Snakemake
+.snakemake/
+.containers/
+results/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Container images
+*.sif
+
+# Training runs and local experiments (CD_SphericalDiff_Ca_v1/v2 have no file
+# extension, so *.ckpt alone does not catch them)
+logs/
+
+# Personal cluster job scripts (site-specific paths); use
+# workflow/profiles/slurm instead
+scripts/run_fullatom.sh
