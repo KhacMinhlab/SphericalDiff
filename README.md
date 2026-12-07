@@ -39,10 +39,13 @@
 
 - [System Requirements](#system-requirements)
 - [Installation](#installation)
+  - [Containers (recommended)](#containers-recommended)
+  - [Automated workflow (recommended)](#automated-workflow-recommended)
 - [Data Preparation](#data-preparation)
   - [CrossDocked Benchmark](#crossdocked-benchmark)
   - [Binding MOAD](#binding-moad)
 - [Demo](#demo)
+  - [Bundled demo target](#bundled-demo-target)
 - [Training](#training)
 - [Evaluation](#evaluation)
   - [Molecular Metrics](#molecular-metrics)
@@ -56,7 +59,9 @@
 
 ### OS Requirements
 
-Developed and tested under **Python 3.10.x**. Refer to `environment.yml` for the complete pinned dependency list.
+Developed and tested under **Python 3.11.x**. Refer to `environment.yml` for the complete pinned dependency list.
+
+Python 3.11 lets a single environment serve both the model and the Snakemake workflow (Snakemake 8+ requires >= 3.11); no package version differs from the 3.10 build.
 
 ---
 
@@ -71,6 +76,76 @@ conda env create -f environment.yml
 conda activate SphericalDiff
 
 ```
+
+### Containers (recommended)
+
+No dependency has to be installed by hand. Pre-built images are published to
+GHCR for every release:
+
+```bash
+# Docker / Podman
+docker pull ghcr.io/khacminhlab/sphericaldiff:v1.0.0
+
+docker run --rm --gpus all --user "$(id -u):$(id -g)" \
+    -v "$PWD:/workspace" -w /workspace \
+    ghcr.io/khacminhlab/sphericaldiff:v1.0.0 \
+    python -u generate_ligands.py --help
+```
+
+```bash
+# Apptainer / Singularity on HPC (no root required)
+apptainer build spherical_diff.sif docker://ghcr.io/khacminhlab/sphericaldiff:v1.0.0
+
+apptainer exec --nv --containall --bind "$PWD:/workspace" --pwd /workspace \
+    spherical_diff.sif python -u train.py --config configs/ca_config_sphericaldiff.yml
+```
+
+A second image, `sphericaldiff-mgltools`, provides the Python 2.7 / MGLTools
+environment used for receptor preparation, so the separate `mgltools` conda
+env described under [Docking](#docking-with-quickvina-2) is no longer needed.
+QuickVina 2 (`qvina2.1`) is already bundled in the main image.
+
+Build recipes: [`docker/Dockerfile`](docker/Dockerfile), [`docker/Dockerfile.mgltools`](docker/Dockerfile.mgltools),
+[`docker/spherical_diff.def`](docker/spherical_diff.def). Full instructions — local builds,
+digest pinning, docking in containers, GPU troubleshooting — are in
+[`docs/CONTAINERS.md`](docs/CONTAINERS.md).
+
+### Automated workflow (recommended)
+
+The whole inference pipeline — generation → molecular metrics → QuickVina 2
+docking → report — runs as one command via [Snakemake](https://snakemake.readthedocs.io),
+in containers, on a workstation or a cluster:
+
+```bash
+conda activate SphericalDiff      # Python 3.11, so Snakemake installs here
+pip install snakemake
+
+# one target
+snakemake --profile workflow/profiles/local \
+    --config pdb=examples/demo/protein.pdb \
+             ref_ligand=examples/demo/ligand.sdf \
+             target=demo \
+             checkpoint=checkpoints/model.ckpt
+
+# several targets, listed in targets.tsv
+snakemake --profile workflow/profiles/local
+```
+
+Results land in `results/<target>/`: `sdf/`, `metrics.csv`,
+`qvina/qvina2_scores.csv`, `report.html`, plus `results/summary.csv` across all
+targets. Sampling options live in [`config.yaml`](config.yaml) and can be
+overridden per run (`--config sampling.resamplings=20`) or per target (a column
+in [`targets.tsv`](targets.tsv)).
+
+Preview the plan without running anything:
+
+```bash
+snakemake -n -p
+```
+
+Full description — parameters, cluster profiles, troubleshooting — in
+[`docs/WORKFLOW.md`](docs/WORKFLOW.md). The manual, step-by-step commands are
+still documented below and keep working unchanged.
 
 **Download model checkpoints**
 
@@ -139,6 +214,35 @@ python -W ignore scripts/process_bindingmoad.py <bindingmoad_dir>
          width="100%">
   </video>
 </div>
+
+### Bundled demo target
+
+A prepared receptor and reference ligand ship with the repository, so the
+commands below run as written once a checkpoint is downloaded:
+
+| File | Contents |
+|---|---|
+| [`examples/demo/protein.pdb`](examples/demo/protein.pdb) | receptor, chain A, 392 residues |
+| [`examples/demo/ligand.sdf`](examples/demo/ligand.sdf) | reference ligand `lig14bqu`, 32 heavy atoms |
+
+```bash
+python generate_ligands.py \
+    --checkpoint <checkpoint>.ckpt \
+    --pdbfile examples/demo/protein.pdb \
+    --ref_ligand examples/demo/ligand.sdf \
+    --outfile results/demo.sdf \
+    --n_samples 10 --sanitize --relax
+```
+
+Or the full pipeline — generation, metrics and docking — in one command:
+
+```bash
+snakemake --profile workflow/profiles/local --config checkpoint=<checkpoint>.ckpt
+```
+
+`targets.tsv` already contains the `demo` row, so no arguments are needed
+beyond the checkpoint. Details, including the equivalent `--pocket_ids` form,
+are in [`examples/demo/README.md`](examples/demo/README.md).
 
 ### Generate molecules for a given binding pocket
 
@@ -257,7 +361,11 @@ To compute QED, SA, LogP, Lipinski, and diversity scores, use `eval_ligands.py`:
 python eval_ligands.py <input_directory> <output_directory>
 ```
 
-`<input_directory>` is scanned recursively for `.sdf` files (one file per pocket); results are written to a `metrics_<uuid>.csv` file in `<output_directory>` with per-molecule QED, SA, LogP, Lipinski, and per-pocket diversity.
+`<input_directory>` is scanned recursively (in sorted order) for `.sdf` files, one file per pocket. Results are written to `<output_directory>/metrics.csv` with per-molecule QED, SA, LogP, Lipinski, per-pocket diversity, and the source SDF of each pocket. Pass `--outfile <path>` to choose a different name — useful when sweeping parameters:
+
+```bash
+python eval_ligands.py <input_directory> <output_directory> --outfile metrics_r10.csv
+```
 
 Equivalently, from Python:
 ```python

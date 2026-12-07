@@ -1,0 +1,42 @@
+# Snakemake profile: SLURM cluster.
+#   snakemake --profile workflow/profiles/slurm
+#
+# SLURM sites differ, so the values below are placeholders. Everything
+# site-specific is in the block marked below; expect to edit those 2-3 lines
+# and nothing else.
+# Failures here surface instantly at submission time ("invalid partition",
+# "invalid account"), not hours into a job.
+#
+# Requires:  pip install snakemake-executor-plugin-slurm
+
+executor: slurm
+jobs: 32                      # max concurrent SLURM jobs
+local-cores: 2                # rules marked localrules stay on the login node
+
+# ---------------------------------------------------------------------------
+# EDIT THESE for your site (sinfo / sacctmgr show account where user=$USER)
+# ---------------------------------------------------------------------------
+default-resources:
+  slurm_partition: "gpu"      # <- your GPU partition
+  slurm_account: null         # <- your account, or leave null if not required
+  runtime: 120                # minutes; each rule overrides this
+  mem_mb: 8000
+  tasks: 1
+  cpus_per_task: 1
+
+# GPU request. Most sites use gres=gpu:N; some use --gpus-per-node instead.
+# The rules set resources: gpu=1, which this maps onto a gres string.
+set-resources:
+  generate:
+    slurm_extra: "'--gres=gpu:1'"
+  # metrics / prep_receptor / dock are CPU-only and need nothing extra
+# ---------------------------------------------------------------------------
+
+software-deployment-method: apptainer
+apptainer-prefix: .containers
+apptainer-args: "--nv --bind $PWD"
+
+printshellcmds: True
+rerun-incomplete: True
+keep-going: True
+latency-wait: 60
