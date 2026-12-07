@@ -562,6 +562,7 @@ if __name__ == "__main__":
     parser.add_argument("--rho",            type=float, default=None)
     parser.add_argument("--tau_start",      type=float, default=None)
     parser.add_argument("--tau_end",        type=float, default=None)
+    parser.add_argument("--seed", type=int, default=42) 
 
     args = parser.parse_args()
 
@@ -586,6 +587,7 @@ if __name__ == "__main__":
 
     # ── Device ────────────────────────────────────────────────────────────────
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    utils.set_seed(args.seed)
     print(f"[init]  device             : {device}")
 
     # ── Load model ────────────────────────────────────────────────────────────
@@ -1001,6 +1003,7 @@ if __name__ == "__main__":
 
     print(
         f"\n{'=' * 62}\n"
+        f"  Seed               : {args.seed}\n"
         f"  Target             : {Path(args.pdbfile).name}\n"
         f"  Pocket / ref       : {args.ref_ligand}\n"
         f"  Mode               : {mode_tag}"

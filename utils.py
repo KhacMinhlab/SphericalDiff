@@ -7,7 +7,8 @@ from rdkit import Chem
 import networkx as nx
 from networkx.algorithms import isomorphism
 from Bio.PDB.Polypeptide import is_aa
-
+import random
+import hashlib
 
 class Queue():
     def __init__(self, max_len=50):
@@ -84,6 +85,15 @@ def write_sdf_file(sdf_path, molecules):
 
     # print(f'Wrote SDF file to {sdf_path}')
 
+def set_seed(seed: int):
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+
+def pocket_seed(base_seed: int, name: str) -> int:
+    digest = hashlib.md5(name.encode("utf-8")).hexdigest()
+    return (base_seed + int(digest, 16)) % (2**31 - 1)
 
 def residues_to_atoms(x, atom_encoder, representation='CA'):
     device = x.device
@@ -231,37 +241,6 @@ def calc_rmsd(mol_a, mol_b):
     return min(all_rmsds)
 
 
-class AppendVirtualNodes:
-    def __init__(self, max_ligand_size, atom_encoder, symbol):
-        self.max_ligand_size = max_ligand_size
-        self.atom_encoder = atom_encoder
-        self.vidx = atom_encoder[symbol]
-
-    def __call__(self, data):
-
-        n_virt = self.max_ligand_size - data['num_lig_atoms']
-        mu = data['lig_coords'].mean(0, keepdim=True)
-        sigma = data['lig_coords'].std(0).max()
-        virt_coords = torch.randn(n_virt, 3) * sigma + mu
-
-        # insert virtual atom column
-        one_hot = torch.cat((data['lig_one_hot'][:, :self.vidx],
-                            torch.zeros(data['num_lig_atoms'])[:, None],
-                            data['lig_one_hot'][:, self.vidx:]), dim=1)
-        virt_one_hot = torch.zeros(n_virt, len(self.atom_encoder))
-        virt_one_hot[:, self.vidx] = 1
-        virt_mask = torch.ones(n_virt) * data['lig_mask'][0]
-
-        data['lig_coords'] = torch.cat((data['lig_coords'], virt_coords))
-        data['lig_one_hot'] = torch.cat((one_hot, virt_one_hot))
-        data['num_lig_atoms'] = self.max_ligand_size
-        data['lig_mask'] = torch.cat((data['lig_mask'], virt_mask))
-        data['num_virtual_atoms'] = n_virt
-
-        return data
-
-import torch
-
 
 class AlphaFoldLRScheduler(torch.optim.lr_scheduler._LRScheduler):
     """Implements the learning rate schedule defined AF3.
@@ -339,3 +318,4 @@ class AlphaFoldLRScheduler(torch.optim.lr_scheduler._LRScheduler):
             lr = self.max_lr
 
         return [lr for group in self.optimizer.param_groups]
+    

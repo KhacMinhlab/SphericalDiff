@@ -64,6 +64,10 @@ if __name__ == "__main__":
                         help='Override dilation region start')
     parser.add_argument('--tau_end', type=float, default=None,
                         help='Override dilation region end')
+    parser.add_argument('--seed', type=int, default=42,
+                        help='Base seed; each pocket gets a deterministic '
+                             'derived seed via utils.pocket_seed() so results '
+                             'are reproducible regardless of run order/subset.')
     args = parser.parse_args()
 
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -94,6 +98,8 @@ if __name__ == "__main__":
     pbar = tqdm(test_files)
     for sdf_file in pbar:
         ligand_name = sdf_file.stem
+        pocket_seed_value = utils.pocket_seed(args.seed, ligand_name)
+        utils.set_seed(pocket_seed_value)
 
         pdb_name, pocket_id, *suffix = ligand_name.split('_')
         pdb_file = Path(sdf_file.parent, f"{pdb_name}_{pocket_id}.pdb")
@@ -215,6 +221,7 @@ if __name__ == "__main__":
                 
                 pocket_stats.append({
                     'pocket':           ligand_name,
+                    'seed':             pocket_seed_value,
                     'n_generated':      n_generated,
                     'n_valid':          len(valid_mols_m),
                     'n_connected':      len(connected_mols),
@@ -270,6 +277,7 @@ if __name__ == "__main__":
             "=" * 58,
             "AGGREGATE METRICS",
             "=" * 58,
+            f"  Base seed           : {args.seed}",
             f"  Pockets evaluated   : {len(pocket_stats)}",
             f"  Total generated     : {total_gen}",
             f"",
