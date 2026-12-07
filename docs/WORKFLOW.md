@@ -25,35 +25,55 @@ adding convenience. Use `train.py` directly.
 
 ## 1. What it runs
 
-```
-            PDB + (ref_ligand | pocket_ids) + checkpoint
-                              │
-                        ┌─────▼─────┐
-                        │ generate  │  generate_ligands.py        [GPU]
-                        └─────┬─────┘  -> sdf/<target>_gen.sdf
-                   ┌──────────┴───────────┐
-             ┌─────▼─────┐          ┌─────▼──────────┐
-             │  metrics  │          │ stage_receptor │
-             └─────┬─────┘          └─────┬──────────┘
-            eval_ligands.py          ┌────▼─────────┐
-            -> metrics.csv           │ prep_receptor│  MGLTools / py2.7
-                   │                 └────┬─────────┘  -> pdbqt/
-                   │                 ┌────▼─────┐
-                   │                 │   dock   │  analysis/docking.py
-                   │                 └────┬─────┘  -> qvina/qvina2_scores.csv
-                   └──────────┬───────────┘
-                        ┌─────▼─────┐
-                        │  report   │  -> report.html + report.csv
-                        └─────┬─────┘
-                        ┌─────▼─────┐
-                        │  summary  │  -> summary.csv (all targets)
-                        └───────────┘
+```mermaid
+flowchart TB
+    PDB[/"protein.pdb"/]
+    POCKET[/"ref_ligand.sdf<br/>or pocket_ids"/]
+    CKPT[/"checkpoint"/]
+
+    GEN["generate<br/>generate_ligands.py<br/>GPU"]
+    MET["metrics<br/>eval_ligands.py"]
+    STAGE["stage_receptor"]
+    PREP["prep_receptor<br/>MGLTools, Python 2.7"]
+    DOCK["dock<br/>analysis/docking.py"]
+    REP["report<br/>build_report.py"]
+    SUM["summary<br/>merge_summary.py"]
+
+    SDF(["sdf/TARGET_gen.sdf"])
+    CSV(["metrics.csv"])
+    QV(["qvina2_scores.csv"])
+    OUT(["report.html + report.csv"])
+    ALL(["summary.csv"])
+
+    PDB --> GEN
+    POCKET --> GEN
+    CKPT --> GEN
+    PDB --> STAGE
+
+    GEN --> SDF
+    SDF --> MET --> CSV
+    SDF --> DOCK
+    STAGE --> PREP --> DOCK --> QV
+    CSV --> REP
+    QV --> REP
+    REP --> OUT --> SUM --> ALL
+
+    classDef gpu fill:#fde7c8,stroke:#d08a2e,color:#222
+    classDef py2 fill:#e3e0f5,stroke:#6b5fb0,color:#222
+    classDef file fill:#f5f5f5,stroke:#aaa,color:#444
+    class GEN gpu
+    class PREP py2
+    class SDF,CSV,QV,OUT,ALL,PDB,POCKET,CKPT file
 ```
 
-`metrics` and the docking branch are independent, so they run in parallel.
-`prep_receptor` runs in the Python 2.7 container, everything else in the main
-container — the workflow switches images for you, which is what removes the
-`conda activate mgltools` dance from the manual procedure.
+`generate` and `stage_receptor` have no dependency on each other, so Snakemake
+starts both immediately; by the time the GPU rule finishes, the receptor is
+already a PDBQT waiting for it. `metrics` and `dock` are likewise independent
+and run in parallel.
+
+`prep_receptor` (violet) runs in the Python 2.7 / MGLTools container, every
+other rule in the main container. The workflow switches images for you, which
+is what removes the `conda activate mgltools` dance from the manual procedure.
 
 Output tree per target:
 
@@ -186,8 +206,44 @@ option overrides `config.yaml` for that target only; an empty cell means
 ```bash
 snakemake -n          # dry run: the plan, and why each job would run
 snakemake -n -p       # also print the exact shell commands
-snakemake --dag | dot -Tpng > dag.png
 ```
+
+### Visualising the workflow
+
+Four different pictures, none of which executes anything:
+
+| Command | Shows |
+| --- | --- |
+| `snakemake --rulegraph` | the rules and how they depend on each other — one node per rule, the diagram in section 1 |
+| `snakemake --dag` | one node per **job**: with five targets in `targets.tsv` you get five copies of each rule |
+| `snakemake --filegraph` | the rules annotated with their input and output file patterns |
+| `snakemake --report report.html` | an interactive HTML report of a run that has **already finished**: runtime per job, the exact shell command, the config used, and the software versions |
+
+The first three print Graphviz DOT on stdout, so pipe them through `dot`:
+
+```bash
+snakemake --rulegraph | dot -Tpng > rulegraph.png
+snakemake --dag       | dot -Tsvg > dag.svg
+```
+
+If Graphviz is not installed, ask for Mermaid instead and paste the result into
+any Markdown file — GitHub renders it natively, no image file needed:
+
+```bash
+snakemake --rulegraph mermaid-js
+snakemake --dag mermaid-js
+```
+
+`--report` is the only one that needs a completed run, because it reads the
+timings and provenance Snakemake recorded in `.snakemake/`:
+
+```bash
+snakemake --report results/report.html
+```
+
+That report is a different thing from `results/<target>/report.html`, which the
+`report` rule writes: the first is about **the run**, the second about **the
+molecules**.
 
 ---
 
