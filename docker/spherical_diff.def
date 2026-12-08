@@ -23,10 +23,44 @@ From: ubuntu:24.04
 #     only needed to compile CUDA extensions from source, which this project
 #     does not do.
 #   * qvina2.1 is bundled at /opt/bin, so analysis/docking.py finds it on PATH.
+#   * The project code is copied to /opt/sphericaldiff and put on PYTHONPATH,
+#     as in docker/Dockerfile, so a .sif built from this recipe and one
+#     converted from the published image contain the same thing. Bind your own
+#     clone over it when developing.
 # =============================================================================
 
 %files
     docker/requirements.txt /opt/requirements.txt
+
+    # Project code, so a .sif built from this recipe behaves like the image
+    # published to GHCR. Apptainer has no .dockerignore equivalent, so the
+    # entries are listed rather than copying '.': that keeps data/, logs/,
+    # image/, checkpoints and .git out, exactly as .dockerignore does for the
+    # Docker build.
+    analysis                /opt/sphericaldiff/analysis
+    configs                 /opt/sphericaldiff/configs
+    docs                    /opt/sphericaldiff/docs
+    egnn                    /opt/sphericaldiff/egnn
+    equivariant_diffusion   /opt/sphericaldiff/equivariant_diffusion
+    examples                /opt/sphericaldiff/examples
+    scripts                 /opt/sphericaldiff/scripts
+    workflow                /opt/sphericaldiff/workflow
+    Snakefile               /opt/sphericaldiff/Snakefile
+    config.yaml             /opt/sphericaldiff/config.yaml
+    targets.tsv             /opt/sphericaldiff/targets.tsv
+    environment.yml         /opt/sphericaldiff/environment.yml
+    README.md               /opt/sphericaldiff/README.md
+    LICENSE.md              /opt/sphericaldiff/LICENSE.md
+    constants.py            /opt/sphericaldiff/constants.py
+    dataset.py              /opt/sphericaldiff/dataset.py
+    eval_ligands.py         /opt/sphericaldiff/eval_ligands.py
+    generate_ligands.py     /opt/sphericaldiff/generate_ligands.py
+    geometry_utils.py       /opt/sphericaldiff/geometry_utils.py
+    lightning_modules.py    /opt/sphericaldiff/lightning_modules.py
+    optimizer.py            /opt/sphericaldiff/optimizer.py
+    test.py                 /opt/sphericaldiff/test.py
+    train.py                /opt/sphericaldiff/train.py
+    utils.py                /opt/sphericaldiff/utils.py
 
 %post
     set -eu
@@ -133,6 +167,8 @@ From: ubuntu:24.04
     export LC_ALL=C.UTF-8
     export OMP_NUM_THREADS=4
     export WANDB_MODE=offline
+    # Matches the Docker image, so `import constants` works from any directory.
+    export PYTHONPATH=/opt/sphericaldiff
 
 %runscript
     if [ "$#" -gt 0 ]; then
@@ -146,6 +182,8 @@ From: ubuntu:24.04
     python -c "import torch, torch_geometric, rdkit; from openbabel import pybel; print('Python test OK')"
     command -v qvina2.1
     command -v smina.static
+    PYTHONPATH=/opt/sphericaldiff python -c "import constants, utils, geometry_utils; print('SphericalDiff modules importable')"
+    test -f /opt/sphericaldiff/examples/demo/protein.pdb
 
 %labels
     Name        SphericalDiff

@@ -113,9 +113,10 @@ docker run --rm --gpus all \
 
 > The project code is baked into the Docker image at `/opt/sphericaldiff` and
 > is on `PYTHONPATH`, so that image works standalone. Mounting your working
-> copy over `/workspace` (as above) is the normal development pattern. The
-> Apptainer recipe does not bundle the code, so always bind your clone when
-> running a `.sif` built from `docker/spherical_diff.def`.
+> copy over `/workspace` (as above) is the normal development pattern.
+> `docker/spherical_diff.def` copies the same code to the same place, so a
+> `.sif` built from the recipe and one converted from the published image
+> hold the same thing.
 
 ### Apptainer / Singularity on HPC
 
