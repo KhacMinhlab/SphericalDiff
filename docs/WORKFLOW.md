@@ -9,7 +9,7 @@ snakemake --profile workflow/profiles/local \
     --config pdb=examples/demo/protein.pdb \
              ref_ligand=examples/demo/ligand.sdf \
              target=demo \
-             checkpoint=checkpoints/model.ckpt
+             checkpoint=checkpoints/sphericaldiff.ckpt
 ```
 
 A prepared demo target ships with the repository in
@@ -165,7 +165,7 @@ snakemake --profile workflow/profiles/local \
     --config pdb=examples/demo/protein.pdb \
              ref_ligand=examples/demo/ligand.sdf \
              target=demo \
-             checkpoint=checkpoints/model.ckpt
+             checkpoint=checkpoints/sphericaldiff.ckpt
 ```
 
 By reference ligand, or by explicit residues — exactly one of:

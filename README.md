@@ -114,7 +114,7 @@ digest pinning, docking in containers, GPU troubleshooting — are in
 
 The whole inference pipeline — generation → molecular metrics → QuickVina 2
 docking → report — runs as one command via [Snakemake](https://snakemake.readthedocs.io),
-in containers, on a workstation or a cluster:
+on a workstation or a cluster:
 
 ```bash
 conda activate SphericalDiff      # Python 3.11, so Snakemake installs here
@@ -125,7 +125,7 @@ snakemake --profile workflow/profiles/local \
     --config pdb=examples/demo/protein.pdb \
              ref_ligand=examples/demo/ligand.sdf \
              target=demo \
-             checkpoint=checkpoints/model.ckpt
+             checkpoint=checkpoints/sphericaldiff.ckpt
 
 # several targets, listed in targets.tsv
 snakemake --profile workflow/profiles/local
@@ -143,13 +143,31 @@ Preview the plan without running anything:
 snakemake -n -p
 ```
 
+> **Apptainer, not Docker.** The `local` profile runs each stage in a
+> container through Apptainer, which is the container runtime Snakemake
+> supports (`--software-deployment-method` accepts `apptainer`, `conda` or
+> `env-modules`). With Docker, run the stages directly instead — see
+> [`docs/CONTAINERS.md`](docs/CONTAINERS.md). To run the workflow in the conda
+> environment rather than in containers, use
+> `--profile workflow/profiles/local-env`.
+
 Full description — parameters, cluster profiles, troubleshooting — in
 [`docs/WORKFLOW.md`](docs/WORKFLOW.md). The manual, step-by-step commands are
 still documented below and keep working unchanged.
 
 **Download model checkpoints**
 
-Model weights, processed BindingMOAD testset, filtering report, and associated case-study files are hosted on Zenodo (DOI: [10.5281/zenodo.21989845](https://doi.org/10.5281/zenodo.21989845)). 
+Model weights, processed BindingMOAD testset, filtering report, and associated case-study files are hosted on Zenodo (DOI: [10.5281/zenodo.21989845](https://doi.org/10.5281/zenodo.21989845)).
+
+Save the weights as `checkpoints/sphericaldiff.ckpt`, which is the path
+[`config.yaml`](config.yaml) expects, so that the commands below and the
+workflow both run unchanged:
+
+```bash
+mkdir -p checkpoints
+# move the file downloaded from Zenodo to checkpoints/sphericaldiff.ckpt
+```
+
 
 
 ### QuickVina 2 (for docking evaluation)
@@ -225,19 +243,42 @@ commands below run as written once a checkpoint is downloaded:
 | [`examples/demo/protein.pdb`](examples/demo/protein.pdb) | receptor, chain A, 392 residues |
 | [`examples/demo/ligand.sdf`](examples/demo/ligand.sdf) | reference ligand `lig14bqu`, 32 heavy atoms |
 
+In the conda environment:
+
 ```bash
 python generate_ligands.py \
-    --checkpoint <checkpoint>.ckpt \
+    --checkpoint checkpoints/sphericaldiff.ckpt \
     --pdbfile examples/demo/protein.pdb \
     --ref_ligand examples/demo/ligand.sdf \
     --outfile results/demo.sdf \
     --n_samples 10 --sanitize --relax
 ```
 
+Or with Docker, with nothing installed beyond the image:
+
+```bash
+docker run --rm --gpus all --user "$(id -u):$(id -g)" \
+    -v "$PWD:/workspace" -w /workspace \
+    ghcr.io/khacminhlab/sphericaldiff:1.0.0 \
+    python -u generate_ligands.py \
+        --checkpoint checkpoints/sphericaldiff.ckpt \
+        --pdbfile examples/demo/protein.pdb \
+        --ref_ligand examples/demo/ligand.sdf \
+        --outfile results/demo.sdf \
+        --n_samples 10 --sanitize --relax
+```
+
+Either way `results/demo.sdf` should hold ten molecules:
+
+```bash
+grep -c '^[$][$][$][$]' results/demo.sdf
+```
+
 Or the full pipeline — generation, metrics and docking — in one command:
 
 ```bash
-snakemake --profile workflow/profiles/local --config checkpoint=<checkpoint>.ckpt
+snakemake --profile workflow/profiles/local \
+    --config checkpoint=checkpoints/sphericaldiff.ckpt
 ```
 
 `targets.tsv` already contains the `demo` row, so no arguments are needed

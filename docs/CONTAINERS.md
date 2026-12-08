@@ -95,7 +95,7 @@ docker run --rm --gpus all \
     -v "$PWD:/workspace" -w /workspace \
     ghcr.io/khacminhlab/sphericaldiff:1.0.0 \
     python -u generate_ligands.py \
-        --checkpoint checkpoints/model.ckpt \
+        --checkpoint checkpoints/sphericaldiff.ckpt \
         --pdbfile examples/demo/protein.pdb \
         --ref_ligand examples/demo/ligand.sdf \
         --outfile results/generated.sdf \
