@@ -1,129 +1,36 @@
 # SphericalDiff conda environment.
 #
-# Python 3.11 (3.11.17): chosen so that one interpreter serves both the model
-# and Snakemake, which requires >= 3.11. Every pinned package has a cp311
-# wheel or a py311 conda build; no package version had to change.
+# Direct dependencies only: the same nine conda packages the container
+# installs (docker/Dockerfile, docker/spherical_diff.def), followed by the
+# same pinned pip layer (docker/requirements.txt). The two install paths
+# therefore resolve to the same software.
 #
-# Seven entries carry no build string on purpose (python, python_abi, debugpy,
-# openbabel, pyzmq, scikit-learn, tornado): their builds are tied to the
-# interpreter ABI, so conda resolves the matching py311 build itself.
+# Low-level libraries (libzlib, xz, libgcc, ...) are deliberately NOT pinned.
+# An earlier version of this file was a full `conda env export` lock of 109
+# build-pinned specs; conda-forge rebuilt some of those libraries and the
+# lock stopped solving. Letting the solver choose them avoids that.
+#
+# Python 3.11.17 rather than a later patch: smina 2020.12.10 was last rebuilt
+# against libboost 1.82, which needs icu 72-73, while python >= 3.11.18 pulls
+# libsqlite 3.54.1, which needs icu 78+. Verified with a linux-64 dry-run.
+#
+# For a byte-exact record of a build, export a lock alongside this file:
+#   conda env create -f environment.yml
+#   conda activate SphericalDiff
+#   conda env export --no-builds > environment.lock.yml
 name: SphericalDiff
 channels:
-  - nvidia
-  - dglteam
-  - pytorch
   - conda-forge
-  - defaults
 dependencies:
-  - _libgcc_mutex=0.1=conda_forge
-  - _openmp_mutex=4.5=2_gnu
-  - asttokens=3.0.0=pyhd8ed1ab_1
-  - bzip2=1.0.8=hda65f42_8
-  - ca-certificates=2025.11.12=hbd8a1cb_0
-  - cairo=1.18.0=hbb29018_2
-  - comm=0.2.3=pyhe01879c_0
-  - debugpy=1.8.17
-  - decorator=5.2.1=pyhd8ed1ab_0
-  - exceptiongroup=1.3.0=pyhd8ed1ab_0
-  - executing=2.2.1=pyhd8ed1ab_0
-  - font-ttf-dejavu-sans-mono=2.37=hab24e00_0
-  - font-ttf-inconsolata=3.000=h77eed37_0
-  - font-ttf-source-code-pro=2.038=h77eed37_0
-  - font-ttf-ubuntu=0.83=h77eed37_3
-  - fontconfig=2.15.0=h7e30c49_1
-  - fonts-conda-ecosystem=1=0
-  - fonts-conda-forge=1=0
-  - freetype=2.14.1=ha770c72_0
-  - icu=73.2=h59595ed_0
-  - importlib-metadata=8.7.0=pyhe01879c_1
-  - ipykernel=7.0.1=pyha191276_0
-  - ipython=8.37.0=pyh8f84b5b_0
-  - jedi=0.19.2=pyhd8ed1ab_1
-  - joblib=1.5.3=pyhd8ed1ab_0
-  - jupyter_client=8.6.3=pyhd8ed1ab_1
-  - jupyter_core=5.9.1=pyhc90fa1f_0
-  - keyutils=1.6.3=hb9d3cd8_0
-  - krb5=1.21.3=h659f571_0
-  - ld_impl_linux-64=2.44=ha97dd6f_2
-  - libblas=3.11.0=5_h4a7cf45_openblas
-  - libboost=1.82.0=h6fcfa73_6
-  - libcblas=3.11.0=5_h0358290_openblas
-  - libedit=3.1.20250104=pl5321h7949ede_0
-  - libexpat=2.7.1=hecca717_0
-  - libffi=3.5.2=h9ec8514_0
-  - libfreetype=2.14.1=ha770c72_0
-  - libfreetype6=2.14.1=h73754d4_0
-  - libgcc=15.2.0=h767d61c_7
-  - libgcc-ng=15.2.0=h69a702a_7
-  - libgfortran=15.2.0=h69a702a_16
-  - libgfortran5=15.2.0=h68bc16d_16
-  - libglib=2.84.0=h2ff4ddf_0
-  - libgomp=15.2.0=h767d61c_7
-  - libiconv=1.18=h3b78370_2
-  - liblapack=3.11.0=5_h47877c9_openblas
-  - liblzma=5.8.1=hb9d3cd8_2
-  - liblzma-devel=5.8.1=hb9d3cd8_2
-  - libnsl=2.0.1=hb9d3cd8_1
-  - libopenblas=0.3.30=pthreads_h94d23a6_4
-  - libpng=1.6.50=h421ea60_1
-  - libsodium=1.0.20=h4ab18f5_0
-  - libsqlite=3.50.4=h0c1763c_0
-  - libstdcxx=15.2.0=h8f9b012_7
-  - libstdcxx-ng=15.2.0=h4852527_7
-  - libuuid=2.41.2=he9a06e4_0
-  - libxcb=1.17.0=h8a09558_0
-  - libxcrypt=4.4.36=hd590300_1
-  - libxml2=2.12.7=h4c95cb1_3
-  - libzlib=1.3.1=hb9d3cd8_2
-  - matplotlib-inline=0.2.1=pyhd8ed1ab_0
-  - ncurses=6.5=h2d0b736_3
-  - nest-asyncio=1.6.0=pyhd8ed1ab_1
-  - openbabel=3.1.1
-  - openssl=3.6.0=h26f9b46_0
-  - packaging=25.0=pyh29332c3_1
-  - parso=0.8.5=pyhcf101f3_0
-  - pcre2=10.44=hc749103_2
-  - pexpect=4.9.0=pyhd8ed1ab_1
-  - pickleshare=0.7.5=pyhd8ed1ab_1004
-  - pip=25.2=pyh8b19718_0
-  - pixman=0.46.4=h54a6638_1
-  - platformdirs=4.5.0=pyhcf101f3_0
-  - prompt-toolkit=3.0.52=pyha770c72_0
-  - pthread-stubs=0.4=hb9d3cd8_1002
-  - ptyprocess=0.7.0=pyhd8ed1ab_1
-  - pure_eval=0.2.3=pyhd8ed1ab_1
-  - pygments=2.19.2=pyhd8ed1ab_0
   - python=3.11.17
-  - python-dateutil=2.9.0.post0=pyhe01879c_2
-  - python_abi=3.11
-  - pyzmq=27.1.0
-  - readline=8.2=h8c095d6_2
+  - pip=25.2
+  - joblib=1.5.3
   - scikit-learn=1.7.2
-  - setuptools=80.9.0=pyhff2d567_0
-  - six=1.17.0=pyhe01879c_1
-  - smina=2020.12.10=hecca717_2
-  - stack_data=0.6.3=pyhd8ed1ab_1
-  - threadpoolctl=3.6.0=pyhecae5ae_0
-  - tk=8.6.13=noxft_hd72426e_102
-  - tornado=6.5.2
-  - traitlets=5.14.3=pyhd8ed1ab_1
-  - typing_extensions=4.15.0=pyhcf101f3_0
-  - wcwidth=0.2.14=pyhd8ed1ab_0
-  - wheel=0.45.1=pyhd8ed1ab_1
-  - xorg-libice=1.1.2=hb9d3cd8_0
-  - xorg-libsm=1.2.6=he73a12e_0
-  - xorg-libx11=1.8.12=h4f16b4b_0
-  - xorg-libxau=1.0.12=hb9d3cd8_0
-  - xorg-libxdmcp=1.1.5=hb9d3cd8_0
-  - xorg-libxext=1.3.6=hb9d3cd8_0
-  - xorg-libxrender=0.9.12=hb9d3cd8_0
-  - xz=5.8.1=hbcc6ac9_2
-  - xz-gpl-tools=5.8.1=hbcc6ac9_2
-  - xz-tools=5.8.1=hb9d3cd8_2
-  - zeromq=4.3.5=h387f397_9
-  - zipp=3.23.0=pyhd8ed1ab_0
-  - zlib=1.3.1=hb9d3cd8_2
-  - zstd=1.5.7=hb8e6e7a_2
+  - openbabel=3.1.1
+  - smina=2020.12.10
+  - ipykernel=7.0.1
+  - ipython=8.37.0
+  - jupyter_client=8.6.3
   - pip:
       - --extra-index-url https://download.pytorch.org/whl/cu121
       - --find-links https://data.pyg.org/whl/torch-2.3.1+cu121.html
