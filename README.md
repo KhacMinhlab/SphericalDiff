@@ -59,9 +59,9 @@
 
 ### OS Requirements
 
-Developed and tested under **Python 3.11.x**. Refer to `environment.yml` for the complete pinned dependency list.
+Developed and tested under **Python 3.11.x**. `environment.yml` lists the direct dependencies: nine conda packages, identical to the ones the container installs, plus the pinned pip layer from `docker/requirements.txt`.
 
-Python 3.11 lets a single environment serve both the model and the Snakemake workflow (Snakemake 8+ requires >= 3.11); no package version differs from the 3.10 build.
+Python 3.11 lets a single environment serve both the model and the Snakemake workflow (Snakemake 8+ requires >= 3.11). The Python packages are pinned to the same versions as the 3.10 build; the low-level C libraries beneath them are left to the solver, so that the file keeps resolving as conda-forge rebuilds them.
 
 ---
 
