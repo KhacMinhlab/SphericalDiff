@@ -154,6 +154,96 @@ docker run --rm -v "$PWD:/workspace" -w /workspace \
         --write_csv --write_dict --dataset moad
 ```
 
+### The whole pipeline, for Docker users
+
+Snakemake drives the workflow's containers through Apptainer:
+`--software-deployment-method` accepts `apptainer`, `conda` or `env-modules`,
+and never `docker`. The `docker://` prefix in
+[`config.yaml`](../config.yaml) is a URI scheme meaning "an OCI image in a
+Docker registry", not a choice of runtime — Apptainer pulls that image and
+converts it to a `.sif`.
+
+That is Snakemake's constraint, not this project's. With Docker there are
+three ways to get the same result.
+
+**Install Apptainer alongside Docker.** The two coexist; Apptainer needs no
+root and reuses the same published images. This is the only route that keeps
+the one-command pipeline:
+
+```bash
+conda install -c conda-forge apptainer
+snakemake --profile workflow/profiles/local \
+    --config checkpoint=checkpoints/sphericaldiff.ckpt
+```
+
+**Run the stages by hand.** Same two images, same results, no automation. The
+sequence below reproduces the bundled demo target; the paths are not
+arbitrary, because `eval_ligands.py` scans a directory and `analysis/docking.py`
+derives the receptor name from the part of the SDF stem before the first `_`.
+
+```bash
+IMG=ghcr.io/khacminhlab/sphericaldiff:1.0.0
+MGL=ghcr.io/khacminhlab/sphericaldiff-mgltools:1.0.0
+RUN="docker run --rm --user $(id -u):$(id -g) -v $PWD:/workspace -w /workspace"
+
+# 1. generation (the only stage that needs a GPU)
+mkdir -p results/demo/sdf
+docker run --rm --gpus all --user "$(id -u):$(id -g)" \
+    -v "$PWD:/workspace" -w /workspace $IMG \
+    python -u generate_ligands.py \
+        --checkpoint checkpoints/sphericaldiff.ckpt \
+        --pdbfile examples/demo/protein.pdb \
+        --ref_ligand examples/demo/ligand.sdf \
+        --outfile results/demo/sdf/demo_gen.sdf \
+        --n_samples 10 --sanitize --relax
+
+# 2. molecular metrics
+$RUN $IMG python -u eval_ligands.py \
+    results/demo/sdf results/demo --outfile metrics.csv
+
+# 3. receptor preparation, in the Python 2.7 image
+mkdir -p results/demo/receptor results/demo/pdbqt
+cp examples/demo/protein.pdb results/demo/receptor/demo.pdb
+$RUN $MGL python2 analysis/docking_py27.py \
+    results/demo/receptor results/demo/pdbqt bindingmoad
+
+# 4. QuickVina 2 scoring
+mkdir -p results/demo/qvina
+$RUN $IMG python -u analysis/docking.py \
+    --pdbqt_dir results/demo/pdbqt \
+    --sdf_dir   results/demo/sdf \
+    --out_dir   results/demo/qvina \
+    --dataset crossdocked --write_csv
+
+# 5. report
+$RUN $IMG python -u workflow/scripts/build_report.py \
+    --target demo \
+    --metrics results/demo/metrics.csv \
+    --docking results/demo/qvina/qvina2_scores.csv \
+    --out-html results/demo/report.html \
+    --out-csv  results/demo/report.csv
+```
+
+**Use the `local-env` profile.** Keeps the one-command form but runs in the
+active conda environment instead of containers, so every `container:`
+directive is ignored:
+
+```bash
+conda activate SphericalDiff
+snakemake --profile workflow/profiles/local-env \
+    --config checkpoint=checkpoints/sphericaldiff.ckpt
+```
+
+Two things that mode does not provide: `qvina2.1` on `$PATH`, and Python 2.7 /
+MGLTools for `prep_receptor`. Install both as the README describes, or run
+with docking switched off:
+
+```bash
+snakemake --profile workflow/profiles/local-env \
+    --config checkpoint=checkpoints/sphericaldiff.ckpt \
+             docking='{"enabled": false}'
+```
+
 ### Weights & Biases
 
 Logging defaults to `WANDB_MODE=offline` inside the image. To log online:
