@@ -78,5 +78,5 @@ metrics:
 # Used when Snakemake runs with --use-apptainer / --sdm apptainer.
 # Without that flag the rules run in the active conda environment instead.
 containers:
-  main:     "docker://ghcr.io/khacminhlab/sphericaldiff:v1.0.0"
-  mgltools: "docker://ghcr.io/khacminhlab/sphericaldiff-mgltools:v1.0.0"
+  main:     "docker://ghcr.io/khacminhlab/sphericaldiff:1.0.0"
+  mgltools: "docker://ghcr.io/khacminhlab/sphericaldiff-mgltools:1.0.0"

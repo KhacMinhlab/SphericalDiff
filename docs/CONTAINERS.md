@@ -7,7 +7,7 @@ cannot drift apart.
 
 | Image | Purpose | Python | Key contents |
 |---|---|---|---|
-| `sphericaldiff` | training, sampling, metrics, QuickVina 2 docking | 3.11.18 | torch 2.3.1+cu121, PyG 2.7.0, e3nn, mace-torch, RDKit, OpenBabel, smina, qvina2.1 |
+| `sphericaldiff` | training, sampling, metrics, QuickVina 2 docking | 3.11.17 | torch 2.3.1+cu121, PyG 2.7.0, e3nn, mace-torch, RDKit, OpenBabel, smina, qvina2.1 |
 | `sphericaldiff-mgltools` | receptor PDB → PDBQT preparation | 2.7 | MGLTools 1.5.7 (`prepare_receptor4.py`) |
 
 Three recipes are provided for the same environment:
@@ -21,17 +21,17 @@ Three recipes are provided for the same environment:
 ## 1. Pull the pre-built image (recommended)
 
 ```bash
-docker pull ghcr.io/khacminhlab/sphericaldiff:v1.0.0
-docker pull ghcr.io/khacminhlab/sphericaldiff-mgltools:v1.0.0
+docker pull ghcr.io/khacminhlab/sphericaldiff:1.0.0
+docker pull ghcr.io/khacminhlab/sphericaldiff-mgltools:1.0.0
 ```
 
 On HPC, convert straight to a SIF — no root needed on the cluster:
 
 ```bash
 apptainer build spherical_diff.sif \
-    docker://ghcr.io/khacminhlab/sphericaldiff:v1.0.0
+    docker://ghcr.io/khacminhlab/sphericaldiff:1.0.0
 apptainer build sphericaldiff_mgltools.sif \
-    docker://ghcr.io/khacminhlab/sphericaldiff-mgltools:v1.0.0
+    docker://ghcr.io/khacminhlab/sphericaldiff-mgltools:1.0.0
 ```
 
 For a fully reproducible run, pin the digest rather than the tag:
@@ -49,7 +49,7 @@ docker pull ghcr.io/khacminhlab/sphericaldiff@sha256:<digest>
 ./docker/build.sh
 
 # tagged and pushed to a registry
-REGISTRY=ghcr.io/khacminhlab PUSH=1 ./docker/build.sh v1.0.0
+REGISTRY=ghcr.io/khacminhlab PUSH=1 ./docker/build.sh 1.0.0
 ```
 
 Or directly:
@@ -93,7 +93,7 @@ that touches CUDA. `--user` keeps output files owned by you rather than root.
 docker run --rm --gpus all \
     --user "$(id -u):$(id -g)" \
     -v "$PWD:/workspace" -w /workspace \
-    ghcr.io/khacminhlab/sphericaldiff:v1.0.0 \
+    ghcr.io/khacminhlab/sphericaldiff:1.0.0 \
     python -u generate_ligands.py \
         --checkpoint checkpoints/model.ckpt \
         --pdbfile examples/demo/protein.pdb \
@@ -107,7 +107,7 @@ Training:
 ```bash
 docker run --rm --gpus all \
     -v "$PWD:/workspace" -w /workspace \
-    ghcr.io/khacminhlab/sphericaldiff:v1.0.0 \
+    ghcr.io/khacminhlab/sphericaldiff:1.0.0 \
     python -u train.py --config configs/ca_config_sphericaldiff.yml
 ```
 
@@ -136,7 +136,7 @@ Step 1 — receptor preparation, in the MGLTools image:
 
 ```bash
 docker run --rm -v "$PWD:/workspace" -w /workspace \
-    ghcr.io/khacminhlab/sphericaldiff-mgltools:v1.0.0 \
+    ghcr.io/khacminhlab/sphericaldiff-mgltools:1.0.0 \
     python2 analysis/docking_py27.py \
         data/processed_noH/test/ results/pdbqt/ bindingmoad
 ```
@@ -146,7 +146,7 @@ Step 2 — QuickVina 2 scoring, in the main image (`qvina2.1` is already on
 
 ```bash
 docker run --rm -v "$PWD:/workspace" -w /workspace \
-    ghcr.io/khacminhlab/sphericaldiff:v1.0.0 \
+    ghcr.io/khacminhlab/sphericaldiff:1.0.0 \
     python analysis/docking.py \
         --pdbqt_dir results/pdbqt/ \
         --sdf_dir results/samples/ \
@@ -167,7 +167,7 @@ docker run --rm --gpus all -e WANDB_MODE=online -e WANDB_API_KEY="$WANDB_API_KEY
 ## 4. Verifying an image
 
 ```bash
-docker run --rm --gpus all ghcr.io/khacminhlab/sphericaldiff:v1.0.0 \
+docker run --rm --gpus all ghcr.io/khacminhlab/sphericaldiff:1.0.0 \
     python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ```
 

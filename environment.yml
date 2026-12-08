@@ -1,6 +1,6 @@
 # SphericalDiff conda environment.
 #
-# Python 3.11 (3.11.18): chosen so that one interpreter serves both the model
+# Python 3.11 (3.11.17): chosen so that one interpreter serves both the model
 # and Snakemake, which requires >= 3.11. Every pinned package has a cp311
 # wheel or a py311 conda build; no package version had to change.
 #
@@ -93,7 +93,7 @@ dependencies:
   - ptyprocess=0.7.0=pyhd8ed1ab_1
   - pure_eval=0.2.3=pyhd8ed1ab_1
   - pygments=2.19.2=pyhd8ed1ab_0
-  - python=3.11.18
+  - python=3.11.17
   - python-dateutil=2.9.0.post0=pyhe01879c_2
   - python_abi=3.11
   - pyzmq=27.1.0

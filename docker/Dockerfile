@@ -68,7 +68,7 @@ RUN wget -q -O /tmp/miniforge.sh "${MINIFORGE_URL}" \
 # openbabel and smina ship compiled binaries, scikit-learn/joblib keep the
 # exact build used for the paper.
 RUN "${CONDA_DIR}/bin/conda" create -y -n "${CONDA_ENV}" -c conda-forge \
-        python=3.11.18 \
+        python=3.11.17 \
         pip=25.2 \
         joblib=1.5.3 \
         scikit-learn=1.7.2 \

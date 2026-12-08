@@ -84,17 +84,17 @@ GHCR for every release:
 
 ```bash
 # Docker / Podman
-docker pull ghcr.io/khacminhlab/sphericaldiff:v1.0.0
+docker pull ghcr.io/khacminhlab/sphericaldiff:1.0.0
 
 docker run --rm --gpus all --user "$(id -u):$(id -g)" \
     -v "$PWD:/workspace" -w /workspace \
-    ghcr.io/khacminhlab/sphericaldiff:v1.0.0 \
+    ghcr.io/khacminhlab/sphericaldiff:1.0.0 \
     python -u generate_ligands.py --help
 ```
 
 ```bash
 # Apptainer / Singularity on HPC (no root required)
-apptainer build spherical_diff.sif docker://ghcr.io/khacminhlab/sphericaldiff:v1.0.0
+apptainer build spherical_diff.sif docker://ghcr.io/khacminhlab/sphericaldiff:1.0.0
 
 apptainer exec --nv --containall --bind "$PWD:/workspace" --pwd /workspace \
     spherical_diff.sif python -u train.py --config configs/ca_config_sphericaldiff.yml

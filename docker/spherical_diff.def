@@ -14,7 +14,7 @@ From: ubuntu:24.04
 # If --fakeroot is disabled on your cluster (common), do NOT build here -
 # convert the published image instead, which needs no privileges at all:
 #     apptainer build spherical_diff.sif \
-#         docker://ghcr.io/khacminhlab/sphericaldiff:v1.0.0
+#         docker://ghcr.io/khacminhlab/sphericaldiff:1.0.0
 #
 # Notes:
 #   * No CUDA toolkit is installed. torch 2.3.1+cu121 and the prebuilt PyG
@@ -67,7 +67,7 @@ From: ubuntu:24.04
     # Only the packages that must come from conda-forge: openbabel and smina
     # ship compiled binaries, scikit-learn/joblib keep the exact paper build.
     "${CONDA_DIR}/bin/conda" create -y -n "${CONDA_ENV}" -c conda-forge \
-        python=3.11.18 \
+        python=3.11.17 \
         pip=25.2 \
         joblib=1.5.3 \
         scikit-learn=1.7.2 \
@@ -158,7 +158,7 @@ From: ubuntu:24.04
     drug design (pocket-conditioned de novo ligand generation).
 
     Contents
-        Python 3.11.18, torch 2.3.1+cu121, torch-geometric 2.7.0, e3nn 0.4.4,
+        Python 3.11.17, torch 2.3.1+cu121, torch-geometric 2.7.0, e3nn 0.4.4,
         mace-torch 0.3.14, RDKit 2025.9.1, OpenBabel 3.1.1, smina, qvina2.1.
         Project code is NOT baked in - bind your clone of the repository.
 
@@ -175,6 +175,6 @@ From: ubuntu:24.04
     Receptor preparation (PDB -> PDBQT) needs the Python 2.7 / MGLTools
     side-car image instead:
         apptainer build sphericaldiff_mgltools.sif \
-            docker://ghcr.io/khacminhlab/sphericaldiff-mgltools:v1.0.0
+            docker://ghcr.io/khacminhlab/sphericaldiff-mgltools:1.0.0
 
     See docs/CONTAINERS.md for the full instructions.
