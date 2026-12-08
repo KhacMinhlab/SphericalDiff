@@ -319,10 +319,11 @@ values. Everything site-specific sits in one block:
 
 ```yaml
 default-resources:
-  slurm_partition: "gpu"      # <- your GPU partition (sinfo)
+  slurm_partition: "cpu"      # <- your CPU partition (sinfo)
   slurm_account: null         # <- your account (sacctmgr show account where user=$USER)
 set-resources:
   generate:
+    slurm_partition: "gpu"          # <- your GPU partition
     slurm_extra: "'--gres=gpu:1'"   # <- some sites use --gpus-per-node instead
 ```
 
@@ -330,6 +331,24 @@ Expect to edit those two or three lines. A wrong value fails instantly at
 submission (`sbatch: error: invalid partition`) rather than hours into a job.
 The rule definitions are shared with the local profile, so if a local run works,
 only these site settings remain.
+
+Only `generate` asks for the GPU partition. `dock`, `metrics` and
+`prep_receptor` are CPU-only and stay on the default partition, so they do not
+occupy a GPU node; some sites reject CPU-only jobs submitted to a GPU
+partition outright.
+
+`stage_receptor`, `report` and `summary` are declared `localrules` in the
+`Snakefile` and run on the submitting host rather than as cluster jobs. They
+declare no container, and a compute node usually has no bare `python` until a
+module is loaded, so as jobs they would fail at the end of an otherwise
+successful run.
+
+> **Not exercised on a cluster.** We had no access to a SLURM system, so this
+> profile has been validated by `--dry-run` and by checking the rule names
+> against `snakemake --list`, not by submitting real jobs. Treat it as a
+> configuration template: the mechanism is standard (Snakemake's `slurm`
+> executor plugin), but expect to adjust it for your site. Reports of what
+> needed changing are welcome.
 
 Per-rule requests already declared in the rules:
 
@@ -339,7 +358,13 @@ Per-rule requests already declared in the rules:
 | dock | 8 | 16 GB | 480 min | – |
 | metrics | 2 | 8 GB | 60 min | – |
 | prep_receptor | 1 | 4 GB | 30 min | – |
+| stage_receptor | 1 | 1 GB | 10 min | – |
 | report / summary | 1 | 2 GB | 15 min | – |
+
+These are deliberately generous ceilings, not measured requirements: a job
+that overruns its SLURM limit is killed, while one that asks for too much only
+waits longer in the queue. To size them from your own runs, each of `generate`
+and `dock` writes a `benchmark` file under `results/<target>/logs/`.
 
 Override without editing the rules:
 
