@@ -11,13 +11,13 @@
 
 executor: slurm
 jobs: 32                      # max concurrent SLURM jobs
-local-cores: 2                # rules marked localrules stay on the login node
+local-cores: 2                # for the localrules declared in the Snakefile
 
 # ---------------------------------------------------------------------------
 # EDIT THESE for your site (sinfo / sacctmgr show account where user=$USER)
 # ---------------------------------------------------------------------------
 default-resources:
-  slurm_partition: "gpu"      # <- your GPU partition
+  slurm_partition: "cpu"      # <- your CPU partition; only `generate` needs a GPU
   slurm_account: null         # <- your account, or leave null if not required
   runtime: 120                # minutes; each rule overrides this
   mem_mb: 8000
@@ -28,8 +28,10 @@ default-resources:
 # The rules set resources: gpu=1, which this maps onto a gres string.
 set-resources:
   generate:
+    slurm_partition: "gpu"          # <- your GPU partition
     slurm_extra: "'--gres=gpu:1'"
-  # metrics / prep_receptor / dock are CPU-only and need nothing extra
+  # metrics / prep_receptor / dock are CPU-only: they stay on the default
+  # partition above rather than occupying a GPU node.
 # ---------------------------------------------------------------------------
 
 software-deployment-method: apptainer
