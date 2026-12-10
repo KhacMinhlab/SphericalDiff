@@ -118,7 +118,12 @@ on a workstation or a cluster:
 
 ```bash
 conda activate SphericalDiff      # Python 3.11, so Snakemake installs here
-pip install snakemake
+
+# `python -m pip`, not plain `pip`: it installs into the interpreter that is
+# actually running, whatever $PATH resolves `pip` to. The version bound makes
+# pip refuse outright on Python 3.10 instead of silently installing v7.
+python -m pip install "snakemake>=9"
+python -m snakemake --version     # expect 9.x
 
 # one target
 snakemake --profile workflow/profiles/local \

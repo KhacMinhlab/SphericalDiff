@@ -101,17 +101,35 @@ requires, so a single environment serves both:
 ```bash
 conda env create -f environment.yml
 conda activate SphericalDiff
-pip install snakemake
+
+# Confirm the environment is really the one in use before installing into it.
+python -c "import sys; print(sys.executable, sys.version)"
+
+python -m pip install "snakemake>=9"
+python -m snakemake --version     # expect 9.x
 
 # only for the SLURM profile
-pip install snakemake-executor-plugin-slurm
+python -m pip install snakemake-executor-plugin-slurm
 ```
 
-> **Check the version you got.** On Python 3.10 pip does not fail — it silently
-> falls back to Snakemake **7.32.4**, the last release supporting 3.10. This
-> workflow declares `min_version("8.0")` and the profiles use Snakemake 8+ keys
-> (`executor`, `software-deployment-method`), so v7 produces confusing errors.
-> Verify with `snakemake --version` (expect 8.x or 9.x).
+> **Why `python -m pip` and a version bound.** Plain `pip install snakemake`
+> fails in two ways that are hard to read.
+>
+> `pip` is resolved through `$PATH`, so if `~/.local/bin` precedes the
+> environment's `bin` it installs into the system Python rather than the
+> environment — `Defaulting to user installation because normal site-packages
+> is not writeable` in pip's output means exactly this has happened. Running
+> `python -m pip` targets the interpreter that is running, whatever `$PATH`
+> says. The same holds for `python -m snakemake` when `snakemake` on `$PATH`
+> turns out to be an older installation.
+>
+> Without the bound, pip does not fail on Python 3.10: it quietly falls back
+> to Snakemake **7.32.4**, the last release supporting 3.10. This workflow
+> declares `min_version("8.0")` and the profiles use Snakemake 8+ keys
+> (`executor`, `software-deployment-method`), so v7 fails later and obscurely
+> — often inside `pulp`, which no longer provides the API v7 calls. With
+> `"snakemake>=9"` pip reports no matching distribution instead, naming the
+> real problem.
 
 ### Two ways to run, both supported
 
@@ -389,6 +407,9 @@ snakemake --set-resources generate:mem_mb=64000 generate:runtime=1440
 
 | Symptom | Cause |
 |---|---|
+`module 'pulp' has no attribute 'list_solvers'` | Snakemake 7 is running, not 8+; see the install note in section 2 and check `python -m snakemake --version` |
+`No matching distribution found for snakemake>=9` | pip is running under Python 3.10, so it cannot see Snakemake 8+; `python -c "import sys; print(sys.executable)"` will not be the environment's interpreter |
+`Defaulting to user installation because normal site-packages is not writeable` | `pip` resolved outside the environment; install with `$CONDA_PREFIX/bin/python -m pip` instead |
 `apptainer ... has to be available` | Apptainer not installed; use `--profile workflow/profiles/local-env` to run in the active conda environment instead |
 `MissingInputException` on the checkpoint | `checkpoint:` in `config.yaml` points nowhere |
 `target name ... contains '_'` | rename the target, using `-` |
